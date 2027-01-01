@@ -38,6 +38,11 @@
 
 #include "../odrawtools/info_handle.h"
 
+#if defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT )
+#include "../libodraw/libodraw_data_file_descriptor.h"
+#include "../libodraw/libodraw_handle.h"
+#endif
+
 /* Tests the info_handle_get_data_file_type and info_handle_get_track_type functions
  * Returns 1 if successful or 0 if not
  */
@@ -670,6 +675,500 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the error paths of opening and printing the input
+ * Returns 1 if successful or 0 if not
+ */
+int odraw_test_tools_info_handle_errors(
+     void )
+{
+	int (*functions[ 6 ])(
+	       info_handle_t *,
+	       libcerror_error_t ** )                         = {
+		&info_handle_close,
+		&info_handle_data_files_fprint,
+		&info_handle_sessions_fprint,
+		&info_handle_lead_outs_fprint,
+		&info_handle_tracks_fprint,
+		&info_handle_image_fprint };
+
+	FILE *cue_stream                                      = NULL;
+	FILE *output_stream                                   = NULL;
+	info_handle_t *info_handle                            = NULL;
+	libcerror_error_t *error                              = NULL;
+	libodraw_handle_t *input_handle                       = NULL;
+	const char *cue                                       = "FILE \"odraw_test_info_missing.bin\" BINARY\n"
+	                                                        "  TRACK 01 MODE1/2048\n"
+	                                                        "    INDEX 01 00:00:00\n";
+	size_t write_count                                    = 0;
+	int function_index                                    = 0;
+	int result                                            = 0;
+
+#if defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT )
+	libbfio_pool_t *file_io_pool                          = NULL;
+	libcdata_array_t **arrays[ 4 ]                        = { NULL, NULL, NULL, NULL };
+	libcdata_array_t *array                               = NULL;
+	libodraw_data_file_descriptor_t *data_file_descriptor = NULL;
+	libodraw_internal_handle_t *internal_handle           = NULL;
+	libodraw_io_handle_t *io_handle                       = NULL;
+	intptr_t *entry                                       = NULL;
+	system_character_t *name                              = NULL;
+	int array_index                                       = 0;
+#endif
+
+	output_stream = file_stream_open(
+	                 "odraw_test_tools_info_handle.log",
+	                 FILE_STREAM_OPEN_WRITE );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "output_stream",
+	 output_stream );
+
+	result = info_handle_initialize(
+	          &info_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	info_handle->notify_stream = output_stream;
+
+	/* Test missing input handle
+	 */
+	input_handle              = info_handle->input_handle;
+	info_handle->input_handle = NULL;
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "missing.cue" ),
+	          &error );
+
+	info_handle->input_handle = input_handle;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	for( function_index = 0;
+	     function_index < 6;
+	     function_index++ )
+	{
+		info_handle->input_handle = NULL;
+
+		result = functions[ function_index ](
+		          info_handle,
+		          &error );
+
+		info_handle->input_handle = input_handle;
+
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		ODRAW_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test a TOC file that refers to a data file that does not exist
+	 */
+	cue_stream = file_stream_open(
+	              "odraw_test_info_missing.cue",
+	              FILE_STREAM_BINARY_OPEN_WRITE );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "cue_stream",
+	 cue_stream );
+
+	write_count = (size_t) file_stream_write(
+	                        cue_stream,
+	                        cue,
+	                        narrow_string_length(
+	                         cue ) );
+
+	result = file_stream_close(
+	          cue_stream );
+
+	cue_stream = NULL;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	ODRAW_TEST_ASSERT_EQUAL_SIZE(
+	 "write_count",
+	 write_count,
+	 narrow_string_length(
+	  cue ) );
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "odraw_test_info_missing.cue" ),
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = info_handle_close(
+	          info_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	remove(
+	 "odraw_test_info_missing.cue" );
+
+#if defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT )
+
+	internal_handle = (libodraw_internal_handle_t *) info_handle->input_handle;
+
+	result = libodraw_handle_append_data_file(
+	          info_handle->input_handle,
+	          "data.bin",
+	          8,
+	          LIBODRAW_FILE_TYPE_BINARY_LITTLE_ENDIAN,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libodraw_handle_append_session(
+	          info_handle->input_handle,
+	          0,
+	          1,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libodraw_handle_append_lead_out(
+	          info_handle->input_handle,
+	          1,
+	          1,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libodraw_handle_append_track(
+	          info_handle->input_handle,
+	          0,
+	          1,
+	          LIBODRAW_TRACK_TYPE_MODE1_2048,
+	          0,
+	          0,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_image_fprint(
+	          info_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test signal abort with an input handle that cannot be aborted
+	 */
+	io_handle                  = internal_handle->io_handle;
+	internal_handle->io_handle = NULL;
+
+	result = info_handle_signal_abort(
+	          info_handle,
+	          &error );
+
+	internal_handle->io_handle = io_handle;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test a data file without a name
+	 */
+	result = libcdata_array_get_entry_by_index(
+	          internal_handle->data_file_descriptors_array,
+	          0,
+	          (intptr_t **) &data_file_descriptor,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	name                       = data_file_descriptor->name;
+	data_file_descriptor->name = NULL;
+
+	result = info_handle_data_files_fprint(
+	          info_handle,
+	          &error );
+
+	data_file_descriptor->name = name;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_ODRAW_TEST_MEMORY )
+
+	/* Test memcpy failure when the data file name is retrieved
+	 */
+	odraw_test_memcpy_attempts_before_fail = 0;
+
+	result = info_handle_data_files_fprint(
+	          info_handle,
+	          &error );
+
+	if( odraw_test_memcpy_attempts_before_fail != -1 )
+	{
+		odraw_test_memcpy_attempts_before_fail = -1;
+	}
+	else
+	{
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		ODRAW_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_ODRAW_TEST_MEMORY ) */
+
+	/* Test missing arrays and missing array entries
+	 */
+	arrays[ 0 ] = &( internal_handle->data_file_descriptors_array );
+	arrays[ 1 ] = &( internal_handle->sessions_array );
+	arrays[ 2 ] = &( internal_handle->lead_outs_array );
+	arrays[ 3 ] = &( internal_handle->tracks_array );
+
+	for( array_index = 0;
+	     array_index < 4;
+	     array_index++ )
+	{
+		array                      = *( arrays[ array_index ] );
+		*( arrays[ array_index ] ) = NULL;
+
+		result = info_handle_image_fprint(
+		          info_handle,
+		          &error );
+
+		*( arrays[ array_index ] ) = array;
+
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		ODRAW_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libcdata_array_get_entry_by_index(
+		          array,
+		          0,
+		          &entry,
+		          &error );
+
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libcdata_array_set_entry_by_index(
+		          array,
+		          0,
+		          NULL,
+		          &error );
+
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = info_handle_image_fprint(
+		          info_handle,
+		          &error );
+
+		if( libcdata_array_set_entry_by_index(
+		     array,
+		     0,
+		     entry,
+		     NULL ) != 1 )
+		{
+			goto on_error;
+		}
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		ODRAW_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test free with an input handle that cannot be freed
+	 */
+	result = libbfio_pool_initialize(
+	          &file_io_pool,
+	          0,
+	          0,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_handle->data_file_io_pool = file_io_pool;
+
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NULL(
+	 "info_handle",
+	 info_handle );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbfio_pool_free(
+	          &file_io_pool,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#else
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT ) */
+
+	result = file_stream_close(
+	          output_stream );
+
+	output_stream = NULL;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	if( cue_stream != NULL )
+	{
+		file_stream_close(
+		 cue_stream );
+	}
+	if( output_stream != NULL )
+	{
+		file_stream_close(
+		 output_stream );
+	}
+#if defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT )
+	if( file_io_pool != NULL )
+	{
+		libbfio_pool_free(
+		 &file_io_pool,
+		 NULL );
+	}
+#endif
+	remove(
+	 "odraw_test_info_missing.cue" );
+
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -722,6 +1221,10 @@ int main(
 	 source );
 
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
+	ODRAW_TEST_RUN(
+	 "info_handle_errors",
+	 odraw_test_tools_info_handle_errors );
 
 	return( EXIT_SUCCESS );
 

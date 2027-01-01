@@ -30,6 +30,7 @@
 #include <stdlib.h>
 #endif
 
+#include "odraw_test_function_hooks.h"
 #include "odraw_test_libcerror.h"
 #include "odraw_test_macros.h"
 #include "odraw_test_unused.h"
@@ -473,6 +474,126 @@ on_error:
 	return( 0 );
 }
 
+#if defined( ODRAW_TEST_FUNCTION_HOOKS )
+
+/* Tests the byte_size_string functions with failing C library functions
+ * Returns 1 if successful or 0 if not
+ */
+int odraw_test_tools_byte_size_string_function_errors(
+     void )
+{
+	system_character_t byte_size_string[ 16 ];
+
+	libcerror_error_t *error = NULL;
+	uint64_t size            = 0;
+	int result               = 0;
+
+#if defined( HAVE_LOCALECONV )
+
+	/* Test localeconv failing
+	 */
+	odraw_test_localeconv_attempts_before_fail = 0;
+
+	result = byte_size_string_create(
+	          byte_size_string,
+	          16,
+	          4096,
+	          BYTE_SIZE_STRING_UNIT_MEBIBYTE,
+	          &error );
+
+	if( odraw_test_localeconv_attempts_before_fail != -1 )
+	{
+		odraw_test_localeconv_attempts_before_fail = -1;
+	}
+	else
+	{
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		ODRAW_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	odraw_test_localeconv_attempts_before_fail = 0;
+
+	result = byte_size_string_convert(
+	          _SYSTEM_STRING( "4 KiB" ),
+	          5,
+	          &size,
+	          &error );
+
+	if( odraw_test_localeconv_attempts_before_fail != -1 )
+	{
+		odraw_test_localeconv_attempts_before_fail = -1;
+	}
+	else
+	{
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		ODRAW_TEST_ASSERT_EQUAL_UINT64(
+		 "size",
+		 size,
+		 (uint64_t) 0 );
+
+		ODRAW_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_LOCALECONV ) */
+
+	/* Test snprintf failing
+	 */
+	odraw_test_snprintf_attempts_before_fail = 0;
+
+	result = byte_size_string_create(
+	          byte_size_string,
+	          16,
+	          4096,
+	          BYTE_SIZE_STRING_UNIT_MEBIBYTE,
+	          &error );
+
+	if( odraw_test_snprintf_attempts_before_fail != -1 )
+	{
+		odraw_test_snprintf_attempts_before_fail = -1;
+	}
+	else
+	{
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		ODRAW_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* defined( ODRAW_TEST_FUNCTION_HOOKS ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -495,6 +616,14 @@ int main(
 	ODRAW_TEST_RUN(
 	 "byte_size_string_convert",
 	 odraw_test_tools_byte_size_string_convert );
+
+#if defined( ODRAW_TEST_FUNCTION_HOOKS )
+
+	ODRAW_TEST_RUN(
+	 "byte_size_string_function_errors",
+	 odraw_test_tools_byte_size_string_function_errors );
+
+#endif /* defined( ODRAW_TEST_FUNCTION_HOOKS ) */
 
 	return( EXIT_SUCCESS );
 

@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <narrow_string.h>
 #include <system_string.h>
 #include <types.h>
 
@@ -38,6 +39,7 @@
 #include <time.h>
 #endif
 
+#include "odraw_test_function_hooks.h"
 #include "odraw_test_libcerror.h"
 #include "odraw_test_macros.h"
 #include "odraw_test_memory.h"
@@ -677,6 +679,399 @@ on_error:
 	return( 0 );
 }
 
+/* Reads the log file back as a string
+ * Returns 1 if successful or -1 on error
+ */
+static int odraw_test_tools_process_status_read_log(
+            char *buffer,
+            size_t buffer_size )
+{
+	FILE *file_stream = NULL;
+	size_t read_count = 0;
+
+	file_stream = file_stream_open(
+	               "odraw_test_tools_process_status.log",
+	               FILE_STREAM_OPEN_READ );
+
+	if( file_stream == NULL )
+	{
+		return( -1 );
+	}
+	read_count = file_stream_read(
+	              file_stream,
+	              buffer,
+	              buffer_size - 1 );
+
+	buffer[ read_count ] = 0;
+
+	if( file_stream_close(
+	     file_stream ) != 0 )
+	{
+		return( -1 );
+	}
+	return( 1 );
+}
+
+/* Tests the values printed by process_status_update and process_status_update_unknown_total
+ * Returns 1 if successful or 0 if not
+ */
+int odraw_test_tools_process_status_update_values(
+     void )
+{
+	char buffer[ 1024 ];
+
+	FILE *output_stream              = NULL;
+	libcerror_error_t *error         = NULL;
+	process_status_t *process_status = NULL;
+	int result                       = 0;
+
+	output_stream = file_stream_open(
+	                 "odraw_test_tools_process_status.log",
+	                 FILE_STREAM_OPEN_WRITE );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "output_stream",
+	 output_stream );
+
+	result = process_status_initialize(
+	          &process_status,
+	          _SYSTEM_STRING( "Verify" ),
+	          _SYSTEM_STRING( "verified" ),
+	          _SYSTEM_STRING( "Read" ),
+	          output_stream,
+	          1,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = process_status_start(
+	          process_status,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test more bytes read than the total, the remaining time is not negative
+	 */
+	process_status->start_timestamp -= 100;
+	process_status->last_timestamp  -= 100;
+
+	result = process_status_update(
+	          process_status,
+	          11000,
+	          10000,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "process_status->last_percentage",
+	 (int) process_status->last_percentage,
+	 110 );
+
+	/* Test unknown total where the status is updated after 30 seconds
+	 */
+	process_status->last_bytes_total = 1;
+	process_status->last_timestamp  -= 100;
+
+	result = process_status_update_unknown_total(
+	          process_status,
+	          2,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	ODRAW_TEST_ASSERT_EQUAL_UINT64(
+	 "process_status->last_bytes_total",
+	 (uint64_t) process_status->last_bytes_total,
+	 (uint64_t) 2 );
+
+	/* Test unknown total where the status is updated after 10 MiB
+	 */
+	process_status->last_timestamp -= 5;
+
+	result = process_status_update_unknown_total(
+	          process_status,
+	          20 * 1024 * 1024,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	ODRAW_TEST_ASSERT_EQUAL_UINT64(
+	 "process_status->last_bytes_total",
+	 (uint64_t) process_status->last_bytes_total,
+	 (uint64_t) ( 20 * 1024 * 1024 ) );
+
+	result = process_status_free(
+	          &process_status,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = file_stream_close(
+	          output_stream );
+
+	output_stream = NULL;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = odraw_test_tools_process_status_read_log(
+	          buffer,
+	          1024 );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "status at 110%",
+	 narrow_string_search_string(
+	  buffer,
+	  "Status: at 110%.",
+	  1023 ) );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "remaining time",
+	 narrow_string_search_string(
+	  buffer,
+	  "completion in 0 second(s)",
+	  1023 ) );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "status bytes",
+	 narrow_string_search_string(
+	  buffer,
+	  "Status: verified 2 bytes",
+	  1023 ) );
+
+#if defined( HAVE_GMTIME_R ) || defined( WINAPI )
+	/* Test time elements of a timestamp that cannot be represented
+	 */
+	if( sizeof( time_t ) == 8 )
+	{
+		struct tm time_elements;
+
+		time_t timestamp = (time_t) INT64_MAX;
+
+		result = process_status_get_time_elements_in_utc(
+		          &timestamp,
+		          &time_elements,
+		          &error );
+
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		ODRAW_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_GMTIME_R ) || defined( WINAPI ) */
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( process_status != NULL )
+	{
+		process_status_free(
+		 &process_status,
+		 NULL );
+	}
+	if( output_stream != NULL )
+	{
+		file_stream_close(
+		 output_stream );
+	}
+	return( 0 );
+}
+
+#if defined( ODRAW_TEST_FUNCTION_HOOKS ) && defined( HAVE_CTIME_R ) && !defined( HAVE_CTIME_R_SIZE )
+
+/* Tests the process_status functions with ctime_r failing
+ * Returns 1 if successful or 0 if not
+ */
+int odraw_test_tools_process_status_ctime_errors(
+     void )
+{
+	system_character_t time_string[ 32 ];
+	char buffer[ 512 ];
+
+	FILE *output_stream              = NULL;
+	libcerror_error_t *error         = NULL;
+	process_status_t *process_status = NULL;
+	time_t timestamp                 = 100000;
+	int result                       = 0;
+
+	odraw_test_ctime_r_attempts_before_fail = 0;
+
+	result = process_status_get_ctime_string(
+	          &timestamp,
+	          time_string,
+	          32,
+	          &error );
+
+	odraw_test_ctime_r_attempts_before_fail = -1;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test the messages printed without a time string
+	 */
+	output_stream = file_stream_open(
+	                 "odraw_test_tools_process_status.log",
+	                 FILE_STREAM_OPEN_WRITE );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "output_stream",
+	 output_stream );
+
+	result = process_status_initialize(
+	          &process_status,
+	          _SYSTEM_STRING( "Verify" ),
+	          _SYSTEM_STRING( "verified" ),
+	          _SYSTEM_STRING( "Read" ),
+	          output_stream,
+	          1,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	odraw_test_ctime_r_attempts_before_fail = 0;
+
+	result = process_status_start(
+	          process_status,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	odraw_test_ctime_r_attempts_before_fail = 0;
+
+	result = process_status_stop(
+	          process_status,
+	          0,
+	          PROCESS_STATUS_COMPLETED,
+	          &error );
+
+	odraw_test_ctime_r_attempts_before_fail = -1;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = process_status_free(
+	          &process_status,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = file_stream_close(
+	          output_stream );
+
+	output_stream = NULL;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = odraw_test_tools_process_status_read_log(
+	          buffer,
+	          512 );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "started message",
+	 narrow_string_search_string(
+	  buffer,
+	  "Verify started.\n",
+	  511 ) );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "completed message",
+	 narrow_string_search_string(
+	  buffer,
+	  "Verify completed.\n",
+	  511 ) );
+
+	return( 1 );
+
+on_error:
+	odraw_test_ctime_r_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( process_status != NULL )
+	{
+		process_status_free(
+		 &process_status,
+		 NULL );
+	}
+	if( output_stream != NULL )
+	{
+		file_stream_close(
+		 output_stream );
+	}
+	return( 0 );
+}
+
+#endif /* defined( ODRAW_TEST_FUNCTION_HOOKS ) && defined( HAVE_CTIME_R ) && !defined( HAVE_CTIME_R_SIZE ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -703,6 +1098,18 @@ int main(
 	ODRAW_TEST_RUN(
 	 "process_status_lifecycle",
 	 odraw_test_tools_process_status_lifecycle );
+
+	ODRAW_TEST_RUN(
+	 "process_status_update_values",
+	 odraw_test_tools_process_status_update_values );
+
+#if defined( ODRAW_TEST_FUNCTION_HOOKS ) && defined( HAVE_CTIME_R ) && !defined( HAVE_CTIME_R_SIZE )
+
+	ODRAW_TEST_RUN(
+	 "process_status_ctime_errors",
+	 odraw_test_tools_process_status_ctime_errors );
+
+#endif /* defined( ODRAW_TEST_FUNCTION_HOOKS ) && defined( HAVE_CTIME_R ) && !defined( HAVE_CTIME_R_SIZE ) */
 
 	return( EXIT_SUCCESS );
 

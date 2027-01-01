@@ -790,6 +790,38 @@ int odraw_test_data_file_descriptor_get_name(
 	libcerror_error_free(
 	 &error );
 
+#if defined( HAVE_ODRAW_TEST_MEMORY )
+
+	/* Test libodraw_data_file_descriptor_get_name with memcpy failing
+	 */
+	odraw_test_memcpy_attempts_before_fail = 0;
+
+	result = libodraw_data_file_descriptor_get_name(
+	          data_file_descriptor,
+	          buffer,
+	          sizeof( buffer ),
+	          &error );
+
+	if( odraw_test_memcpy_attempts_before_fail != -1 )
+	{
+		odraw_test_memcpy_attempts_before_fail = -1;
+	}
+	else
+	{
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		ODRAW_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_ODRAW_TEST_MEMORY ) */
+
 	/* Clean up
 	 */
 	result = libodraw_data_file_descriptor_free(

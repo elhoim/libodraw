@@ -430,6 +430,245 @@ on_error:
 	return( 0 );
 }
 
+/* Reads the log file back as a string
+ * Returns 1 if successful or -1 on error
+ */
+static int odraw_test_tools_getopt_read_log(
+            char *buffer,
+            size_t buffer_size,
+            size_t *read_count )
+{
+	FILE *file_stream = NULL;
+
+	file_stream = file_stream_open(
+	               "odraw_test_tools_getopt.log",
+	               FILE_STREAM_OPEN_READ );
+
+	if( file_stream == NULL )
+	{
+		return( -1 );
+	}
+	*read_count = file_stream_read(
+	               file_stream,
+	               buffer,
+	               buffer_size - 1 );
+
+	buffer[ *read_count ] = 0;
+
+	if( file_stream_close(
+	     file_stream ) != 0 )
+	{
+		return( -1 );
+	}
+	return( 1 );
+}
+
+/* Tests the line wrapping and limits of the odrawtools_getopt functions
+ * Returns 1 if successful or 0 if not
+ */
+int odraw_test_tools_getopt_limits(
+     void )
+{
+	odrawtools_option_t options[ 4 ] = {
+		{ 'a', "a_very_long_argument_name_of_the_first_option_0123456789012345678901234567", "first" },
+		{ 'b', NULL, "second" },
+		{ 'c', NULL, "third" },
+		{ 0, "a_very_long_name_of_the_positional_argument_0123456789012345678901234567890123456789", "fourth" } };
+
+	system_character_t options_string[ 16 ];
+	char buffer[ 1024 ];
+
+	FILE *file_stream   = NULL;
+	char *search_result = NULL;
+	size_t read_count   = 0;
+	int result          = 0;
+
+	/* Test an options string that is too small for the argument separator
+	 */
+	result = odrawtools_getopt_get_options_string(
+	          options,
+	          4,
+	          options_string,
+	          1 );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	/* Test invalid line lengths and line indexes, nothing is printed
+	 */
+	file_stream = file_stream_open(
+	               "odraw_test_tools_getopt.log",
+	               FILE_STREAM_OPEN_WRITE );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "file_stream",
+	 file_stream );
+
+	odrawtools_getopt_wrapped_fprint(
+	 file_stream,
+	 0,
+	 0,
+	 "",
+	 "text",
+	 4 );
+
+	odrawtools_getopt_wrapped_fprint(
+	 file_stream,
+	 80,
+	 -1,
+	 "",
+	 "text",
+	 4 );
+
+	odrawtools_getopt_wrapped_fprint(
+	 file_stream,
+	 80,
+	 80,
+	 "",
+	 "text",
+	 4 );
+
+	result = file_stream_close(
+	          file_stream );
+
+	file_stream = NULL;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = odraw_test_tools_getopt_read_log(
+	          buffer,
+	          1024,
+	          &read_count );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	ODRAW_TEST_ASSERT_EQUAL_SIZE(
+	 "read_count",
+	 read_count,
+	 (size_t) 0 );
+
+	/* Test usage with options and arguments that do not fit on a single line
+	 */
+	file_stream = file_stream_open(
+	               "odraw_test_tools_getopt.log",
+	               FILE_STREAM_OPEN_WRITE );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "file_stream",
+	 file_stream );
+
+	odrawtools_getopt_usage_fprint(
+	 file_stream,
+	 "odrawtest",
+	 NULL,
+	 options,
+	 4 );
+
+	result = file_stream_close(
+	          file_stream );
+
+	file_stream = NULL;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = odraw_test_tools_getopt_read_log(
+	          buffer,
+	          1024,
+	          &read_count );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The first argument and the flags each start on a new line
+	 */
+	search_result = narrow_string_search_string(
+	                 buffer,
+	                 "Usage: odrawtest\n                 [ -a a_very_long",
+	                 1023 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "search_result",
+	 search_result );
+
+	search_result = narrow_string_search_string(
+	                 buffer,
+	                 "67 ]\n                 [ -bc ]",
+	                 1023 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "search_result",
+	 search_result );
+
+	/* Test usage with a positional argument that does not fit on the first line
+	 */
+	file_stream = file_stream_open(
+	               "odraw_test_tools_getopt.log",
+	               FILE_STREAM_OPEN_WRITE );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "file_stream",
+	 file_stream );
+
+	odrawtools_getopt_usage_fprint(
+	 file_stream,
+	 "odrawtest",
+	 NULL,
+	 &( options[ 3 ] ),
+	 1 );
+
+	result = file_stream_close(
+	          file_stream );
+
+	file_stream = NULL;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = odraw_test_tools_getopt_read_log(
+	          buffer,
+	          1024,
+	          &read_count );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	search_result = narrow_string_search_string(
+	                 buffer,
+	                 "Usage: odrawtest\n                 a_very_long_name",
+	                 1023 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "search_result",
+	 search_result );
+
+	return( 1 );
+
+on_error:
+	if( file_stream != NULL )
+	{
+		file_stream_close(
+		 file_stream );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -456,6 +695,10 @@ int main(
 	ODRAW_TEST_RUN(
 	 "odrawtools_getopt_usage_fprint",
 	 odraw_test_tools_getopt_usage_fprint );
+
+	ODRAW_TEST_RUN(
+	 "odrawtools_getopt_limits",
+	 odraw_test_tools_getopt_limits );
 
 	return( EXIT_SUCCESS );
 

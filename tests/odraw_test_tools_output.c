@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #endif
 
+#include "odraw_test_function_hooks.h"
 #include "odraw_test_libcerror.h"
 #include "odraw_test_macros.h"
 #include "odraw_test_unused.h"
@@ -60,6 +61,24 @@ int odraw_test_tools_output_initialize(
 	ODRAW_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
+
+	/* Test error cases
+	 */
+	result = odrawtools_output_initialize(
+	          -1,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
 
 	return( 1 );
 
@@ -316,6 +335,62 @@ on_error:
 	return( 0 );
 }
 
+#if defined( ODRAW_TEST_FUNCTION_HOOKS )
+
+/* Tests the odrawtools_output_initialize function with setvbuf failing
+ * Returns 1 if successful or 0 if not
+ */
+int odraw_test_tools_output_initialize_setvbuf_errors(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+	int test_number          = 0;
+
+	/* Test setvbuf of stdout and of stderr failing
+	 */
+	for( test_number = 0;
+	     test_number < 2;
+	     test_number++ )
+	{
+		odraw_test_setvbuf_attempts_before_fail = test_number;
+
+		result = odrawtools_output_initialize(
+		          _IONBF,
+		          &error );
+
+		if( odraw_test_setvbuf_attempts_before_fail != -1 )
+		{
+			odraw_test_setvbuf_attempts_before_fail = -1;
+		}
+		else
+		{
+			ODRAW_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			ODRAW_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* defined( ODRAW_TEST_FUNCTION_HOOKS ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -342,6 +417,14 @@ int main(
 	ODRAW_TEST_RUN(
 	 "odrawtools_output_version_fprint",
 	 odraw_test_tools_output_version_fprint );
+
+#if defined( ODRAW_TEST_FUNCTION_HOOKS )
+
+	ODRAW_TEST_RUN(
+	 "odrawtools_output_initialize_setvbuf_errors",
+	 odraw_test_tools_output_initialize_setvbuf_errors );
+
+#endif /* defined( ODRAW_TEST_FUNCTION_HOOKS ) */
 
 	return( EXIT_SUCCESS );
 

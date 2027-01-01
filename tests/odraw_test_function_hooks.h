@@ -51,11 +51,21 @@ extern "C" {
 
 #if defined( ODRAW_TEST_FUNCTION_HOOKS )
 
+extern int odraw_test_ctime_r_attempts_before_fail;
+
+extern int odraw_test_evp_digest_update_attempts_before_fail;
+
 extern int odraw_test_fclose_attempts_before_fail;
 
 extern int odraw_test_fprintf_attempts_before_fail;
 
+extern int odraw_test_localeconv_attempts_before_fail;
+
+extern int odraw_test_setvbuf_attempts_before_fail;
+
 extern int odraw_test_signal_attempts_before_fail;
+
+extern int odraw_test_snprintf_attempts_before_fail;
 
 #endif /* defined( ODRAW_TEST_FUNCTION_HOOKS ) */
 

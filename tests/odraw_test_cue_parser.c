@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #endif
 
+#include "odraw_test_function_hooks.h"
 #include "odraw_test_libcerror.h"
 #include "odraw_test_libodraw.h"
 #include "odraw_test_macros.h"
@@ -39,6 +40,19 @@
 
 extern \
 int libodraw_cue_scanner_suppress_error;
+
+extern \
+void *libodraw_cue_scanner_alloc(
+       size_t size );
+
+extern \
+void *libodraw_cue_scanner_realloc(
+       void *buffer,
+       size_t size );
+
+extern \
+void libodraw_cue_scanner_free(
+      void *buffer );
 
 extern \
 int libodraw_cue_parser_parse_buffer(
@@ -147,7 +161,7 @@ static const char *odraw_test_cue_file_first =
 	"INDEX 01 00:02:10\n"
 	"REM LEAD-OUT 00:05:00\n";
 
-static const char *odraw_test_cue_error_cases[ 11 ] = {
+static const char *odraw_test_cue_error_cases[ 13 ] = {
 	"FILE \"\" BINARY\n",
 	"FILE \"a.bin\" BINARY\nTRACK 02 MODE1/2048\nINDEX 01 00:00:00\n",
 	"FILE \"a.bin\" BINARY\nTRACK 01 MODE1/2048\nINDEX 02 00:00:00\n",
@@ -158,7 +172,9 @@ static const char *odraw_test_cue_error_cases[ 11 ] = {
 	"FILE \"a.bin\" BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\nTRACK 02 MODE1/2048\nINDEX 01 00:05:00\nREM RUN-OUT 00:02:00\n",
 	"CD_DA\nTRACK AUDIO\nDATAFILE \"\" 00:05:00\n",
 	"CD_DA\nTRACK 01 AUDIO\nINDEX 01 00:00:00\nTRACK AUDIO\n",
-	"INVALID_SYNTAX @@@\n"
+	"INVALID_SYNTAX @@@\n",
+	"CD_TEXT\n",
+	"CD_ROM\n\x01\n"
 };
 
 /* Tests the libodraw_cue_parser_parse_buffer function
@@ -457,7 +473,7 @@ int odraw_test_cue_parser_parse_buffer(
 	 &error );
 
 	for( case_index = 0;
-	     case_index < 11;
+	     case_index < 13;
 	     case_index++ )
 	{
 		result = libodraw_handle_initialize(
@@ -1473,6 +1489,147 @@ on_error:
 
 #endif /* defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT ) */
 
+#if defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT )
+
+/* Tests the libodraw_cue_scanner memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int odraw_test_cue_scanner_memory_functions(
+     void )
+{
+	uint8_t *buffer     = NULL;
+	uint8_t *new_buffer = NULL;
+	int result          = 0;
+
+	buffer = (uint8_t *) libodraw_cue_scanner_alloc(
+	                      4 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "buffer",
+	 buffer );
+
+	buffer[ 0 ] = 'C';
+	buffer[ 1 ] = 'U';
+	buffer[ 2 ] = 'E';
+	buffer[ 3 ] = 0;
+
+	new_buffer = (uint8_t *) libodraw_cue_scanner_realloc(
+	                          buffer,
+	                          4096 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "new_buffer",
+	 new_buffer );
+
+	buffer = new_buffer;
+
+	result = memory_compare(
+	          buffer,
+	          "CUE",
+	          4 );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	libodraw_cue_scanner_free(
+	 buffer );
+
+	return( 1 );
+
+on_error:
+	if( buffer != NULL )
+	{
+		libodraw_cue_scanner_free(
+		 buffer );
+	}
+	return( 0 );
+}
+
+#if defined( ODRAW_TEST_FUNCTION_HOOKS )
+
+/* Tests that a syntax error is printed when errors are not suppressed
+ * Returns 1 if successful or 0 if not
+ */
+int odraw_test_cue_parser_parse_buffer_syntax_error(
+     void )
+{
+	uint8_t buffer[ 10 ]      = {
+		'C', 'D', '_', 'T', 'E', 'X', 'T', '\n', 0, 0 };
+
+	libcerror_error_t *error  = NULL;
+	libodraw_handle_t *handle = NULL;
+	int result                = 0;
+
+	result = libodraw_handle_initialize(
+	          &handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The error message is not written to stderr since fprintf is made to fail
+	 */
+	odraw_test_fprintf_attempts_before_fail = 0;
+
+	result = libodraw_cue_parser_parse_buffer(
+	          handle,
+	          buffer,
+	          10,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "odraw_test_fprintf_attempts_before_fail",
+	 odraw_test_fprintf_attempts_before_fail,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	/* The parser does not set an error for a syntax error
+	 */
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	result = libodraw_handle_free(
+	          &handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	odraw_test_fprintf_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( handle != NULL )
+	{
+		libodraw_handle_free(
+		 &handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( ODRAW_TEST_FUNCTION_HOOKS ) */
+
+#endif /* defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1505,6 +1662,18 @@ int main(
 	ODRAW_TEST_RUN(
 	 "libodraw_cue_parser_parse_buffer",
 	 odraw_test_cue_parser_parse_buffer );
+
+	ODRAW_TEST_RUN(
+	 "libodraw_cue_scanner_memory_functions",
+	 odraw_test_cue_scanner_memory_functions );
+
+#if defined( ODRAW_TEST_FUNCTION_HOOKS )
+
+	ODRAW_TEST_RUN(
+	 "libodraw_cue_parser_parse_buffer_syntax_error",
+	 odraw_test_cue_parser_parse_buffer_syntax_error );
+
+#endif /* defined( ODRAW_TEST_FUNCTION_HOOKS ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT ) */
 

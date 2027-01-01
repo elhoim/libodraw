@@ -22,6 +22,7 @@
 #include <common.h>
 #include <file_stream.h>
 #include <memory.h>
+#include <narrow_string.h>
 #include <system_string.h>
 #include <types.h>
 
@@ -29,6 +30,7 @@
 #include <stdlib.h>
 #endif
 
+#include "odraw_test_function_hooks.h"
 #include "odraw_test_getopt.h"
 #include "odraw_test_libcerror.h"
 #include "odraw_test_macros.h"
@@ -38,6 +40,10 @@
 #include "../odrawtools/log_handle.h"
 #include "../odrawtools/storage_media_buffer.h"
 #include "../odrawtools/verification_handle.h"
+
+#if defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT )
+#include "../libodraw/libodraw_handle.h"
+#endif
 
 /* Tests the verification_handle_initialize and verification_handle_free functions
  * Returns 1 if successful or 0 if not
@@ -938,6 +944,1331 @@ on_error:
 	return( 0 );
 }
 
+/* Creates a 4096 byte data file of 0-byte values and a CUE file that refers to it
+ * Returns 1 if successful or 0 if not
+ */
+static int odraw_test_tools_verification_handle_create_image(
+            void )
+{
+	uint8_t data[ 4096 ];
+
+	const char *cue     = "FILE \"odraw_test_verification.bin\" BINARY\n"
+	                      "  TRACK 01 MODE1/2048\n"
+	                      "    INDEX 01 00:00:00\n";
+	FILE *file_stream   = NULL;
+	size_t write_count  = 0;
+
+	if( memory_set(
+	     data,
+	     0,
+	     4096 ) == NULL )
+	{
+		return( 0 );
+	}
+	file_stream = file_stream_open(
+	               "odraw_test_verification.bin",
+	               FILE_STREAM_BINARY_OPEN_WRITE );
+
+	if( file_stream == NULL )
+	{
+		return( 0 );
+	}
+	write_count = (size_t) file_stream_write(
+	                        file_stream,
+	                        data,
+	                        4096 );
+
+	if( ( file_stream_close(
+	       file_stream ) != 0 )
+	 || ( write_count != 4096 ) )
+	{
+		return( 0 );
+	}
+	file_stream = file_stream_open(
+	               "odraw_test_verification.cue",
+	               FILE_STREAM_BINARY_OPEN_WRITE );
+
+	if( file_stream == NULL )
+	{
+		return( 0 );
+	}
+	write_count = (size_t) file_stream_write(
+	                        file_stream,
+	                        cue,
+	                        narrow_string_length(
+	                         cue ) );
+
+	if( ( file_stream_close(
+	       file_stream ) != 0 )
+	 || ( write_count != narrow_string_length(
+	                      cue ) ) )
+	{
+		return( 0 );
+	}
+	return( 1 );
+}
+
+/* Creates a verification handle with all digest types and an opened input
+ * Returns 1 if successful or -1 on error
+ */
+static int odraw_test_tools_verification_handle_open_image(
+            verification_handle_t **verification_handle,
+            FILE *output_stream,
+            libcerror_error_t **error )
+{
+	if( verification_handle_initialize(
+	     verification_handle,
+	     1,
+	     error ) != 1 )
+	{
+		return( -1 );
+	}
+	( *verification_handle )->notify_stream = output_stream;
+
+	if( ( verification_handle_set_additional_digest_types(
+	       *verification_handle,
+	       _SYSTEM_STRING( "sha1,sha256" ),
+	       error ) == -1 )
+	 || ( verification_handle_open_input(
+	       *verification_handle,
+	       _SYSTEM_STRING( "odraw_test_verification.cue" ),
+	       error ) != 1 ) )
+	{
+		verification_handle_free(
+		 verification_handle,
+		 NULL );
+
+		return( -1 );
+	}
+	return( 1 );
+}
+
+/* Checks the calculated digest hashes of the created image
+ * Returns 1 if they match or 0 if not
+ */
+static int odraw_test_tools_verification_handle_check_hashes(
+            verification_handle_t *verification_handle )
+{
+	if( system_string_compare(
+	     verification_handle->calculated_md5_hash_string,
+	     _SYSTEM_STRING( "620f0b67a91f7f74151bc5be745b7110" ),
+	     33 ) != 0 )
+	{
+		return( 0 );
+	}
+	if( system_string_compare(
+	     verification_handle->calculated_sha1_hash_string,
+	     _SYSTEM_STRING( "1ceaf73df40e531df3bfb26b4fb7cd95fb7bff1d" ),
+	     41 ) != 0 )
+	{
+		return( 0 );
+	}
+	if( system_string_compare(
+	     verification_handle->calculated_sha256_hash_string,
+	     _SYSTEM_STRING( "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7" ),
+	     65 ) != 0 )
+	{
+		return( 0 );
+	}
+	return( 1 );
+}
+
+/* Tests the verification_handle_verify_input function on a created image
+ * Returns 1 if successful or 0 if not
+ */
+int odraw_test_tools_verification_handle_verify_input(
+     void )
+{
+	FILE *output_stream                        = NULL;
+	libcerror_error_t *error                   = NULL;
+	log_handle_t *log_handle                   = NULL;
+	system_character_t *hash_string            = NULL;
+	verification_handle_t *verification_handle = NULL;
+	int result                                 = 0;
+
+#if defined( ODRAW_TEST_FUNCTION_HOOKS )
+	int update_index                           = 0;
+#endif
+#if defined( HAVE_ODRAW_TEST_MEMORY )
+	int test_number                            = 0;
+#endif
+
+	result = odraw_test_tools_verification_handle_create_image();
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	output_stream = file_stream_open(
+	                 "odraw_test_tools_verification_handle.log",
+	                 FILE_STREAM_OPEN_WRITE );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "output_stream",
+	 output_stream );
+
+	result = log_handle_initialize(
+	          &log_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test regular case with status information and a log handle
+	 */
+	result = log_handle_open(
+	          log_handle,
+	          _SYSTEM_STRING( "odraw_test_tools_verification_hash.log" ),
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = odraw_test_tools_verification_handle_open_image(
+	          &verification_handle,
+	          output_stream,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = verification_handle_verify_input(
+	          verification_handle,
+	          1,
+	          log_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	ODRAW_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = odraw_test_tools_verification_handle_check_hashes(
+	          verification_handle );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test unexpected end of data, the input is at the end of the media
+	 */
+	result = verification_handle_verify_input(
+	          verification_handle,
+	          0,
+	          NULL,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = verification_handle_close(
+	          verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = verification_handle_free(
+	          &verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test process buffer size smaller than the media
+	 */
+	result = odraw_test_tools_verification_handle_open_image(
+	          &verification_handle,
+	          output_stream,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	verification_handle->process_buffer_size = 1000;
+
+	result = verification_handle_verify_input(
+	          verification_handle,
+	          0,
+	          NULL,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = odraw_test_tools_verification_handle_check_hashes(
+	          verification_handle );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = verification_handle_free(
+	          &verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test abort after the first buffer
+	 */
+	result = odraw_test_tools_verification_handle_open_image(
+	          &verification_handle,
+	          output_stream,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	verification_handle->process_buffer_size = 2048;
+	verification_handle->abort               = 1;
+
+	result = verification_handle_verify_input(
+	          verification_handle,
+	          1,
+	          log_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT64(
+	 "verification_handle->last_offset_read",
+	 (int64_t) verification_handle->last_offset_read,
+	 (int64_t) 2048 );
+
+	result = verification_handle_free(
+	          &verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases
+	 */
+	result = odraw_test_tools_verification_handle_open_image(
+	          &verification_handle,
+	          output_stream,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	verification_handle->process_buffer_size = (size_t) SSIZE_MAX + 1;
+
+	result = verification_handle_verify_input(
+	          verification_handle,
+	          0,
+	          NULL,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	verification_handle->process_buffer_size = 0;
+
+	/* Missing calculated hash string
+	 */
+	hash_string                                     = verification_handle->calculated_md5_hash_string;
+	verification_handle->calculated_md5_hash_string = NULL;
+
+	result = verification_handle_verify_input(
+	          verification_handle,
+	          0,
+	          NULL,
+	          &error );
+
+	verification_handle->calculated_md5_hash_string = hash_string;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = verification_handle_free(
+	          &verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Log handle without a log stream
+	 */
+	result = log_handle_close(
+	          log_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = odraw_test_tools_verification_handle_open_image(
+	          &verification_handle,
+	          output_stream,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = verification_handle_verify_input(
+	          verification_handle,
+	          0,
+	          log_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT )
+
+	/* Read failure, the offset is before the start of the media
+	 */
+	result = verification_handle_free(
+	          &verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = odraw_test_tools_verification_handle_open_image(
+	          &verification_handle,
+	          output_stream,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	( (libodraw_internal_handle_t *) verification_handle->input_handle )->current_offset = -1;
+
+	result = verification_handle_verify_input(
+	          verification_handle,
+	          0,
+	          NULL,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT ) */
+
+	result = verification_handle_free(
+	          &verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#if defined( HAVE_ODRAW_TEST_MEMORY )
+
+	/* Test malloc failures, a failure inside the digest implementation
+	 * can be ignored by it, in which case the hashes must still match
+	 */
+	for( test_number = 0;
+	     test_number < 24;
+	     test_number++ )
+	{
+		result = odraw_test_tools_verification_handle_open_image(
+		          &verification_handle,
+		          output_stream,
+		          &error );
+
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		odraw_test_malloc_attempts_before_fail = test_number;
+
+		result = verification_handle_verify_input(
+		          verification_handle,
+		          0,
+		          NULL,
+		          &error );
+
+		odraw_test_malloc_attempts_before_fail = -1;
+
+		if( result == 1 )
+		{
+			result = odraw_test_tools_verification_handle_check_hashes(
+			          verification_handle );
+
+			ODRAW_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		else
+		{
+			ODRAW_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+		}
+		if( error != NULL )
+		{
+			libcerror_error_free(
+			 &error );
+		}
+		result = verification_handle_free(
+		          &verification_handle,
+		          &error );
+
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+#endif /* defined( HAVE_ODRAW_TEST_MEMORY ) */
+
+#if defined( ODRAW_TEST_FUNCTION_HOOKS )
+
+	/* Test an update failure of each of the MD5, SHA1 and SHA256 digest hashes
+	 */
+	for( update_index = 0;
+	     update_index < 3;
+	     update_index++ )
+	{
+		result = odraw_test_tools_verification_handle_open_image(
+		          &verification_handle,
+		          output_stream,
+		          &error );
+
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		odraw_test_evp_digest_update_attempts_before_fail = update_index;
+
+		result = verification_handle_verify_input(
+		          verification_handle,
+		          0,
+		          NULL,
+		          &error );
+
+		/* The counter is not used if OpenSSL EVP is not used
+		 */
+		if( odraw_test_evp_digest_update_attempts_before_fail != -1 )
+		{
+			odraw_test_evp_digest_update_attempts_before_fail = -1;
+		}
+		else
+		{
+			ODRAW_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			ODRAW_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = verification_handle_free(
+		          &verification_handle,
+		          &error );
+
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+#endif /* defined( ODRAW_TEST_FUNCTION_HOOKS ) */
+
+	/* Test without a notification stream, the hash values cannot be printed
+	 */
+	result = odraw_test_tools_verification_handle_open_image(
+	          &verification_handle,
+	          NULL,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = verification_handle_verify_input(
+	          verification_handle,
+	          0,
+	          NULL,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = verification_handle_free(
+	          &verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = log_handle_free(
+	          &log_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = file_stream_close(
+	          output_stream );
+
+	output_stream = NULL;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	remove(
+	 "odraw_test_verification.cue" );
+	remove(
+	 "odraw_test_verification.bin" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( verification_handle != NULL )
+	{
+		verification_handle_free(
+		 &verification_handle,
+		 NULL );
+	}
+	if( log_handle != NULL )
+	{
+		log_handle_close(
+		 log_handle,
+		 NULL );
+		log_handle_free(
+		 &log_handle,
+		 NULL );
+	}
+	if( output_stream != NULL )
+	{
+		file_stream_close(
+		 output_stream );
+	}
+	remove(
+	 "odraw_test_verification.cue" );
+	remove(
+	 "odraw_test_verification.bin" );
+
+	return( 0 );
+}
+
+/* Tests the error paths of the verification_handle functions
+ * Returns 1 if successful or 0 if not
+ */
+int odraw_test_tools_verification_handle_errors(
+     void )
+{
+	libcerror_error_t *error                   = NULL;
+	verification_handle_t *verification_handle = NULL;
+	libodraw_handle_t *input_handle            = NULL;
+	system_character_t *hash_string            = NULL;
+	libhmac_sha1_context_t *sha1_context       = NULL;
+	libhmac_sha256_context_t *sha256_context   = NULL;
+	int result                                 = 0;
+	uint8_t data[ 16 ]                         = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+
+#if defined( HAVE_ODRAW_TEST_MEMORY )
+	int test_number                            = 0;
+#endif
+
+#if defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT )
+	libbfio_pool_t *file_io_pool               = NULL;
+	libodraw_io_handle_t *io_handle            = NULL;
+#endif
+
+	result = verification_handle_initialize(
+	          &verification_handle,
+	          1,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test signal abort
+	 */
+	result = verification_handle_signal_abort(
+	          verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "verification_handle->abort",
+	 verification_handle->abort,
+	 1 );
+
+	verification_handle->abort = 0;
+
+	/* Test open input with a TOC file that does not exist and close when not open
+	 */
+	result = verification_handle_open_input(
+	          verification_handle,
+	          _SYSTEM_STRING( "odraw_test_verification_missing.cue" ),
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = verification_handle_close(
+	          verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test open input with a data file that does not exist
+	 */
+	result = odraw_test_tools_verification_handle_create_image();
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 "odraw_test_verification.bin" );
+
+	result = verification_handle_open_input(
+	          verification_handle,
+	          _SYSTEM_STRING( "odraw_test_verification.cue" ),
+	          &error );
+
+	remove(
+	 "odraw_test_verification.cue" );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test update and finalize integrity hash(es) with missing values
+	 */
+	result = verification_handle_set_additional_digest_types(
+	          verification_handle,
+	          _SYSTEM_STRING( "sha1,sha256" ),
+	          &error );
+
+	ODRAW_TEST_ASSERT_NOT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = verification_handle_initialize_integrity_hash(
+	          verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Missing SHA1 context, MD5 is finalized before SHA1 fails
+	 */
+	sha1_context                      = verification_handle->sha1_context;
+	verification_handle->sha1_context = NULL;
+
+	result = verification_handle_update_integrity_hash(
+	          verification_handle,
+	          data,
+	          16,
+	          &error );
+
+	verification_handle->sha1_context = sha1_context;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	verification_handle->sha1_context = NULL;
+
+	result = verification_handle_finalize_integrity_hash(
+	          verification_handle,
+	          &error );
+
+	verification_handle->sha1_context  = sha1_context;
+	verification_handle->calculate_md5 = 0;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Missing calculated SHA1 hash string
+	 */
+	hash_string                                      = verification_handle->calculated_sha1_hash_string;
+	verification_handle->calculated_sha1_hash_string = NULL;
+
+	result = verification_handle_finalize_integrity_hash(
+	          verification_handle,
+	          &error );
+
+	verification_handle->calculated_sha1_hash_string = hash_string;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Missing SHA256 context, SHA1 is finalized before SHA256 fails
+	 */
+	sha256_context                      = verification_handle->sha256_context;
+	verification_handle->sha256_context = NULL;
+
+	result = verification_handle_update_integrity_hash(
+	          verification_handle,
+	          data,
+	          16,
+	          &error );
+
+	verification_handle->sha256_context = sha256_context;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	verification_handle->sha256_context = NULL;
+
+	result = verification_handle_finalize_integrity_hash(
+	          verification_handle,
+	          &error );
+
+	verification_handle->sha256_context = sha256_context;
+	verification_handle->calculate_sha1 = 0;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Missing calculated SHA256 hash string
+	 */
+	hash_string                                        = verification_handle->calculated_sha256_hash_string;
+	verification_handle->calculated_sha256_hash_string = NULL;
+
+	result = verification_handle_finalize_integrity_hash(
+	          verification_handle,
+	          &error );
+
+	verification_handle->calculated_sha256_hash_string = hash_string;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = verification_handle_finalize_integrity_hash(
+	          verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	verification_handle->calculate_md5  = 1;
+	verification_handle->calculate_sha1 = 1;
+
+	/* Test verify input with an input handle that is not available
+	 */
+	input_handle                      = verification_handle->input_handle;
+	verification_handle->input_handle = NULL;
+
+	result = verification_handle_verify_input(
+	          verification_handle,
+	          0,
+	          NULL,
+	          &error );
+
+	verification_handle->input_handle = input_handle;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = verification_handle_free(
+	          &verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#if defined( HAVE_ODRAW_TEST_MEMORY )
+
+	/* Test malloc failures in verification_handle_initialize,
+	 * including that of the MD5 hash string
+	 */
+	for( test_number = 0;
+	     test_number < 24;
+	     test_number++ )
+	{
+		odraw_test_malloc_attempts_before_fail = test_number;
+
+		result = verification_handle_initialize(
+		          &verification_handle,
+		          1,
+		          &error );
+
+		if( odraw_test_malloc_attempts_before_fail != -1 )
+		{
+			odraw_test_malloc_attempts_before_fail = -1;
+
+			ODRAW_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = verification_handle_free(
+			          &verification_handle,
+			          &error );
+
+			ODRAW_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		else
+		{
+			ODRAW_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			ODRAW_TEST_ASSERT_IS_NULL(
+			 "verification_handle",
+			 verification_handle );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+#endif /* defined( HAVE_ODRAW_TEST_MEMORY ) */
+
+	result = verification_handle_initialize(
+	          &verification_handle,
+	          1,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test an empty additional digest types string
+	 */
+	result = verification_handle_set_additional_digest_types(
+	          verification_handle,
+	          _SYSTEM_STRING( "" ),
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test a process buffer size that exceeds the maximum
+	 */
+	result = verification_handle_set_process_buffer_size(
+	          verification_handle,
+	          _SYSTEM_STRING( "8 EiB" ),
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	ODRAW_TEST_ASSERT_EQUAL_SIZE(
+	 "verification_handle->process_buffer_size",
+	 verification_handle->process_buffer_size,
+	 (size_t) 0 );
+
+	/* Test missing input handle
+	 */
+	input_handle                      = verification_handle->input_handle;
+	verification_handle->input_handle = NULL;
+
+	result = verification_handle_open_input(
+	          verification_handle,
+	          _SYSTEM_STRING( "missing.cue" ),
+	          &error );
+
+	verification_handle->input_handle = input_handle;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_ODRAW_TEST_MEMORY )
+
+	/* Test malloc failures in set_additional_digest_types
+	 */
+	for( test_number = 0;
+	     test_number < 8;
+	     test_number++ )
+	{
+		odraw_test_malloc_attempts_before_fail = test_number;
+
+		result = verification_handle_set_additional_digest_types(
+		          verification_handle,
+		          _SYSTEM_STRING( "sha1,sha256" ),
+		          &error );
+
+		if( odraw_test_malloc_attempts_before_fail != -1 )
+		{
+			odraw_test_malloc_attempts_before_fail = -1;
+		}
+		else
+		{
+			ODRAW_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			ODRAW_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = verification_handle_free(
+		          &verification_handle,
+		          &error );
+
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = verification_handle_initialize(
+		          &verification_handle,
+		          1,
+		          &error );
+
+		ODRAW_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+#endif /* defined( HAVE_ODRAW_TEST_MEMORY ) */
+
+#if defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT )
+
+	/* Test signal abort with an input handle that cannot be aborted
+	 */
+	io_handle = ( (libodraw_internal_handle_t *) verification_handle->input_handle )->io_handle;
+
+	( (libodraw_internal_handle_t *) verification_handle->input_handle )->io_handle = NULL;
+
+	result = verification_handle_signal_abort(
+	          verification_handle,
+	          &error );
+
+	( (libodraw_internal_handle_t *) verification_handle->input_handle )->io_handle = io_handle;
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "verification_handle->abort",
+	 verification_handle->abort,
+	 0 );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test free with an input handle that cannot be freed
+	 */
+	result = libbfio_pool_initialize(
+	          &file_io_pool,
+	          0,
+	          0,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	( (libodraw_internal_handle_t *) verification_handle->input_handle )->data_file_io_pool = file_io_pool;
+
+	result = verification_handle_free(
+	          &verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	ODRAW_TEST_ASSERT_IS_NULL(
+	 "verification_handle",
+	 verification_handle );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbfio_pool_free(
+	          &file_io_pool,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#else
+	result = verification_handle_free(
+	          &verification_handle,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT ) */
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( verification_handle != NULL )
+	{
+		verification_handle_free(
+		 &verification_handle,
+		 NULL );
+	}
+#if defined( __GNUC__ ) && !defined( LIBODRAW_DLL_IMPORT )
+	if( file_io_pool != NULL )
+	{
+		libbfio_pool_free(
+		 &file_io_pool,
+		 NULL );
+	}
+#endif
+	remove(
+	 "odraw_test_verification.cue" );
+	remove(
+	 "odraw_test_verification.bin" );
+
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -977,6 +2308,14 @@ int main(
 	ODRAW_TEST_RUN(
 	 "verification_handle_initialize",
 	 odraw_test_tools_verification_handle_initialize );
+
+	ODRAW_TEST_RUN(
+	 "verification_handle_errors",
+	 odraw_test_tools_verification_handle_errors );
+
+	ODRAW_TEST_RUN(
+	 "verification_handle_verify_input",
+	 odraw_test_tools_verification_handle_verify_input );
 
 #if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
 

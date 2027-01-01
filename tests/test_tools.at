@@ -252,6 +252,17 @@ m4_define([RUN_TEST_ODRAWTOOL_ONLY_STATUS],
     AT_CLEANUP])
   ])
 
+dnl Creates a TOC file with a single track that refers to the data file image.bin
+dnl Arguments:
+dnl   track_type
+m4_define([CREATE_TEST_TOC_FILE],
+  [AT_DATA(
+    [image.cue],
+    [FILE "image.bin" BINARY
+  TRACK 01 $1
+    INDEX 01 00:00:00
+])])
+
 dnl Wrap m4_define to overwrite AT_TESTSUITE_NAME
 m4_define([_M4_DEFINE_HOOK], m4_defn([m4_define]))
 m4_define([m4_define],
@@ -454,3 +465,237 @@ RUN_TEST_ODRAWTOOL_ONLY_STATUS(
   [-q -l /nonexistent_odraw_dir_xyz/test.log],
   [1],
   test_inputs_odrawverify)
+
+dnl Tests the tools with an image that is created by the test, where the data
+dnl file consists of a single sector of space characters.
+AT_SETUP([odrawinfo with created image])
+
+  AT_SKIP_IF(
+    [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+  CREATE_TEST_TOC_FILE([MODE1/2048])
+
+  AT_CHECK([printf '%2048s' '' > image.bin])
+
+  AT_CHECK(
+    [ath_fn_run_odrawtools_binary odrawinfo image.cue],
+    [0],
+    [stdout],
+    [ignore])
+
+  AT_CHECK(
+    [grep 'media size: 2048' stdout],
+    [0],
+    [ignore])
+
+  AT_CLEANUP
+
+AT_SETUP([odrawinfo with ignore data files option])
+
+  AT_SKIP_IF(
+    [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+  CREATE_TEST_TOC_FILE([MODE1/2048])
+
+  AT_CHECK(
+    [ath_fn_run_odrawtools_binary odrawinfo -i image.cue],
+    [0],
+    [stdout],
+    [ignore])
+
+  AT_CHECK(
+    [grep 'filename: image.bin' stdout],
+    [0],
+    [ignore])
+
+  AT_CLEANUP
+
+AT_SETUP([odrawinfo with missing data file])
+
+  AT_SKIP_IF(
+    [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+  CREATE_TEST_TOC_FILE([MODE1/2048])
+
+  AT_CHECK(
+    [ath_fn_run_odrawtools_binary odrawinfo image.cue],
+    [1],
+    [stdout],
+    [ignore])
+
+  AT_CLEANUP
+
+AT_SETUP([odrawverify with created image])
+
+  AT_SKIP_IF(
+    [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+  CREATE_TEST_TOC_FILE([MODE1/2048])
+
+  AT_CHECK([printf '%2048s' '' > image.bin])
+
+  AT_CHECK(
+    [ath_fn_run_odrawtools_binary odrawverify -q -d sha1,sha256 -p 1024 -l image.log image.cue],
+    [0],
+    [stdout],
+    [ignore])
+
+  AT_CHECK(
+    [grep 'odrawverify: SUCCESS' stdout],
+    [0],
+    [ignore])
+
+  AT_CHECK(
+    [grep '9598acee9824e6a39d1eda8024fd0846' image.log],
+    [0],
+    [ignore])
+
+  AT_CHECK(
+    [grep '0714584ac18d592123fe77bb95c5fc87d3c9ddbe' image.log],
+    [0],
+    [ignore])
+
+  AT_CHECK(
+    [grep '18b423094a1956209d0c777bbae92a8b7cf74f17739df7db4b72bf932df7cd51' image.log],
+    [0],
+    [ignore])
+
+  AT_CLEANUP
+
+AT_SETUP([odrawverify with unsupported process buffer size])
+
+  AT_SKIP_IF(
+    [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+  CREATE_TEST_TOC_FILE([MODE1/2048])
+
+  AT_CHECK([printf '%2048s' '' > image.bin])
+
+  AT_CHECK(
+    [ath_fn_run_odrawtools_binary odrawverify -p 8EiB image.cue],
+    [0],
+    [stdout],
+    [ignore])
+
+  AT_CHECK(
+    [grep '9598acee9824e6a39d1eda8024fd0846' stdout],
+    [0],
+    [ignore])
+
+  AT_CLEANUP
+
+AT_SETUP([odrawverify with invalid process buffer size])
+
+  AT_SKIP_IF(
+    [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+  CREATE_TEST_TOC_FILE([MODE1/2048])
+
+  AT_CHECK([printf '%2048s' '' > image.bin])
+
+  AT_CHECK(
+    [ath_fn_run_odrawtools_binary odrawverify -q -p invalid image.cue],
+    [1],
+    [stdout],
+    [ignore])
+
+  AT_CLEANUP
+
+AT_SETUP([odrawverify with log file that cannot be opened])
+
+  AT_SKIP_IF(
+    [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+  CREATE_TEST_TOC_FILE([MODE1/2048])
+
+  AT_CHECK([printf '%2048s' '' > image.bin])
+
+  AT_CHECK(
+    [ath_fn_run_odrawtools_binary odrawverify -q -l missing_directory/image.log image.cue],
+    [1],
+    [stdout],
+    [ignore])
+
+  AT_CLEANUP
+
+AT_SETUP([odrawverify with missing data file])
+
+  AT_SKIP_IF(
+    [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+  CREATE_TEST_TOC_FILE([MODE1/2048])
+
+  AT_CHECK(
+    [ath_fn_run_odrawtools_binary odrawverify -q image.cue],
+    [1],
+    [stdout],
+    [ignore])
+
+  AT_CLEANUP
+
+AT_SETUP([odrawverify with empty additional digest types])
+
+  AT_SKIP_IF(
+    [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+  CREATE_TEST_TOC_FILE([MODE1/2048])
+
+  AT_CHECK([printf '%2048s' '' > image.bin])
+
+  AT_CHECK(
+    [ath_fn_run_odrawtools_binary odrawverify -q -d '' image.cue],
+    [1],
+    [stdout],
+    [stderr])
+
+  AT_CHECK(
+    [grep 'Unable to set additional digest types' stderr],
+    [0],
+    [ignore])
+
+  AT_CLEANUP
+
+AT_SETUP([odrawverify with unreadable sector data])
+
+  AT_SKIP_IF(
+    [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+  CREATE_TEST_TOC_FILE([MODE1/2352])
+
+  AT_CHECK([printf '%2352s' '' > image.bin])
+
+  AT_CHECK(
+    [ath_fn_run_odrawtools_binary odrawverify -q image.cue],
+    [1],
+    [stdout],
+    [ignore])
+
+  AT_CHECK(
+    [grep 'odrawverify: FAILURE' stdout],
+    [0],
+    [ignore])
+
+  AT_CLEANUP
+
+AT_SETUP([odrawinfo with unsupported TOC file])
+
+  AT_SKIP_IF(
+    [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+  AT_DATA(
+    [image.cue],
+    [CD_TEXT
+])
+
+  AT_CHECK(
+    [ath_fn_run_odrawtools_binary odrawinfo image.cue],
+    [1],
+    [stdout],
+    [stderr])
+
+  AT_CHECK(
+    [grep 'syntax error at token: CD_TEXT' stderr],
+    [0],
+    [ignore])
+
+  AT_CLEANUP
