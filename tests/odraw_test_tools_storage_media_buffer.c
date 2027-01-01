@@ -142,6 +142,37 @@ int odraw_test_tools_storage_media_buffer_initialize(
 	libcerror_error_free(
 	 &error );
 
+	result = storage_media_buffer_initialize(
+	          &buffer,
+	          (size_t) SSIZE_MAX + 1,
+	          &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+	          LIBCERROR_ARGUMENT_ERROR_VALUE_EXCEEDS_MAXIMUM );
+
+	ODRAW_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	ODRAW_TEST_ASSERT_IS_NULL(
+	 "buffer",
+	 buffer );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 #if defined( HAVE_ODRAW_TEST_MEMORY )
 
 	for( test_number = 0;

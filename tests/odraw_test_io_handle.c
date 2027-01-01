@@ -405,6 +405,8 @@ on_error:
 int odraw_test_io_handle_copy_sector_data_to_buffer(
      void )
 {
+	uint8_t small_buffer[ 16 ];
+
 	libcerror_error_t *error          = NULL;
 	libodraw_io_handle_t *io_handle   = NULL;
 	uint8_t *buffer                   = NULL;
@@ -1615,6 +1617,56 @@ int odraw_test_io_handle_copy_sector_data_to_buffer(
 	 buffer );
 
 	buffer = NULL;
+
+	/* Test a buffer that is smaller than the synchronization data
+	 */
+	io_handle->bytes_per_sector = 2352;
+	io_handle->mode             = 1;
+
+	memset_result = memory_set(
+	                 small_buffer,
+	                 0xaa,
+	                 16 );
+
+	ODRAW_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	read_count = libodraw_io_handle_copy_sector_data_to_buffer(
+	              io_handle,
+	              sector_data,
+	              2048,
+	              2048,
+	              LIBODRAW_TRACK_TYPE_MODE1_2048,
+	              small_buffer,
+	              8,
+	              0,
+	              0,
+	              &error );
+
+	ODRAW_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) 8 );
+
+	ODRAW_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	ODRAW_TEST_ASSERT_EQUAL_UINT8(
+	 "small_buffer[ 0 ]",
+	 small_buffer[ 0 ],
+	 0x00 );
+
+	ODRAW_TEST_ASSERT_EQUAL_UINT8(
+	 "small_buffer[ 7 ]",
+	 small_buffer[ 7 ],
+	 0xff );
+
+	ODRAW_TEST_ASSERT_EQUAL_UINT8(
+	 "small_buffer[ 8 ]",
+	 small_buffer[ 8 ],
+	 0xaa );
 
 	result = libodraw_io_handle_free(
 	          &io_handle,

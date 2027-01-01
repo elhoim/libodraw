@@ -50,6 +50,7 @@ check_PROGRAMS = \
 
 odraw_test_cue_parser_SOURCES = \
 	odraw_test_cue_parser.c \
+	odraw_test_function_hooks.c odraw_test_function_hooks.h \
 	odraw_test_libcerror.h \
 	odraw_test_libodraw.h \
 	odraw_test_macros.h \
@@ -198,6 +199,7 @@ odraw_test_support_LDADD = \
 
 odraw_test_tools_byte_size_string_SOURCES = \
 	../odrawtools/byte_size_string.c ../odrawtools/byte_size_string.h \
+	odraw_test_function_hooks.c odraw_test_function_hooks.h \
 	odraw_test_libcerror.h \
 	odraw_test_macros.h \
 	odraw_test_tools_byte_size_string.c \
@@ -243,6 +245,8 @@ odraw_test_tools_info_handle_SOURCES = \
 
 odraw_test_tools_info_handle_LDADD = \
 	@LIBCLOCALE_LIBADD@ \
+	@LIBBFIO_LIBADD@ \
+	@LIBCDATA_LIBADD@ \
 	../libodraw/libodraw.la \
 	@LIBCERROR_LIBADD@
 
@@ -261,6 +265,7 @@ odraw_test_tools_log_handle_LDADD = \
 
 odraw_test_tools_output_SOURCES = \
 	../odrawtools/odrawtools_output.c ../odrawtools/odrawtools_output.h \
+	odraw_test_function_hooks.c odraw_test_function_hooks.h \
 	odraw_test_libcerror.h \
 	odraw_test_macros.h \
 	odraw_test_tools_output.c \
@@ -274,6 +279,7 @@ odraw_test_tools_output_LDADD = \
 odraw_test_tools_process_status_SOURCES = \
 	../odrawtools/byte_size_string.c ../odrawtools/byte_size_string.h \
 	../odrawtools/process_status.c ../odrawtools/process_status.h \
+	odraw_test_function_hooks.c odraw_test_function_hooks.h \
 	odraw_test_libcerror.h \
 	odraw_test_macros.h \
 	odraw_test_memory.c odraw_test_memory.h \
@@ -317,6 +323,7 @@ odraw_test_tools_verification_handle_SOURCES = \
 	../odrawtools/process_status.c ../odrawtools/process_status.h \
 	../odrawtools/storage_media_buffer.c ../odrawtools/storage_media_buffer.h \
 	../odrawtools/verification_handle.c ../odrawtools/verification_handle.h \
+	odraw_test_function_hooks.c odraw_test_function_hooks.h \
 	odraw_test_getopt.c odraw_test_getopt.h \
 	odraw_test_libcerror.h \
 	odraw_test_macros.h \
@@ -330,6 +337,7 @@ odraw_test_tools_verification_handle_LDADD = \
 	@LIBCSPLIT_LIBADD@ \
 	@LIBCNOTIFY_LIBADD@ \
 	@LIBCLOCALE_LIBADD@ \
+	@LIBBFIO_LIBADD@ \
 	../libodraw/libodraw.la \
 	@LIBCERROR_LIBADD@
 

@@ -30,6 +30,12 @@
 #include <stdio.h>
 #endif
 
+#if defined( HAVE_LOCALE_H ) || defined( WINAPI )
+#include <locale.h>
+#endif
+
+#include <time.h>
+
 #if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ )
 #if !defined( __USE_GNU )
 #define __USE_GNU
@@ -136,6 +142,221 @@ int fclose(
 	}
 	return( odraw_test_real_fclose(
 	         stream ) );
+}
+
+#if defined( HAVE_LOCALECONV )
+
+static struct lconv *(*odraw_test_real_localeconv)( void ) = NULL;
+int odraw_test_localeconv_attempts_before_fail = -1;
+
+/* Custom localeconv for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns a pointer to the locale conversion values or NULL on error
+ */
+struct lconv *localeconv(
+     void )
+{
+	if( odraw_test_real_localeconv == NULL )
+	{
+		odraw_test_real_localeconv = dlsym(
+		                              RTLD_NEXT,
+		                              "localeconv" );
+
+		if( odraw_test_real_localeconv == NULL )
+		{
+			return( NULL );
+		}
+	}
+	if( odraw_test_localeconv_attempts_before_fail == 0 )
+	{
+		odraw_test_localeconv_attempts_before_fail = -1;
+
+		return( NULL );
+	}
+	else if( odraw_test_localeconv_attempts_before_fail > 0 )
+	{
+		odraw_test_localeconv_attempts_before_fail--;
+	}
+	return( odraw_test_real_localeconv( ) );
+}
+
+#endif /* defined( HAVE_LOCALECONV ) */
+
+static int (*odraw_test_real_setvbuf)( FILE *, char *, int, size_t ) = NULL;
+int odraw_test_setvbuf_attempts_before_fail = -1;
+
+/* Custom setvbuf for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns 0 on success or a non-zero value on error
+ */
+int setvbuf(
+     FILE *stream,
+     char *buffer,
+     int mode,
+     size_t size )
+{
+	if( odraw_test_real_setvbuf == NULL )
+	{
+		odraw_test_real_setvbuf = dlsym(
+		                           RTLD_NEXT,
+		                           "setvbuf" );
+
+		if( odraw_test_real_setvbuf == NULL )
+		{
+			return( -1 );
+		}
+	}
+	if( odraw_test_setvbuf_attempts_before_fail == 0 )
+	{
+		odraw_test_setvbuf_attempts_before_fail = -1;
+
+		return( -1 );
+	}
+	else if( odraw_test_setvbuf_attempts_before_fail > 0 )
+	{
+		odraw_test_setvbuf_attempts_before_fail--;
+	}
+	return( odraw_test_real_setvbuf(
+	         stream,
+	         buffer,
+	         mode,
+	         size ) );
+}
+
+#if defined( HAVE_CTIME_R ) && !defined( HAVE_CTIME_R_SIZE )
+
+static char *(*odraw_test_real_ctime_r)( const time_t *, char * ) = NULL;
+int odraw_test_ctime_r_attempts_before_fail = -1;
+
+/* Custom ctime_r for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns a pointer to the string or NULL on error
+ */
+char *ctime_r(
+     const time_t *timestamp,
+     char *string )
+{
+	if( odraw_test_real_ctime_r == NULL )
+	{
+		odraw_test_real_ctime_r = dlsym(
+		                           RTLD_NEXT,
+		                           "ctime_r" );
+
+		if( odraw_test_real_ctime_r == NULL )
+		{
+			return( NULL );
+		}
+	}
+	if( odraw_test_ctime_r_attempts_before_fail == 0 )
+	{
+		odraw_test_ctime_r_attempts_before_fail = -1;
+
+		return( NULL );
+	}
+	else if( odraw_test_ctime_r_attempts_before_fail > 0 )
+	{
+		odraw_test_ctime_r_attempts_before_fail--;
+	}
+	return( odraw_test_real_ctime_r(
+	         timestamp,
+	         string ) );
+}
+
+#endif /* defined( HAVE_CTIME_R ) && !defined( HAVE_CTIME_R_SIZE ) */
+
+static int (*odraw_test_real_vsnprintf)( char *, size_t, const char *, va_list ) = NULL;
+int odraw_test_snprintf_attempts_before_fail                                     = -1;
+
+/* Custom snprintf for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns the number of characters printed or -1 on error
+ */
+int snprintf(
+     char *string,
+     size_t size,
+     const char *format,
+     ... )
+{
+	va_list argument_list;
+
+	int result = 0;
+
+	if( odraw_test_real_vsnprintf == NULL )
+	{
+		odraw_test_real_vsnprintf = dlsym(
+		                             RTLD_NEXT,
+		                             "vsnprintf" );
+
+		if( odraw_test_real_vsnprintf == NULL )
+		{
+			return( -1 );
+		}
+	}
+	if( odraw_test_snprintf_attempts_before_fail == 0 )
+	{
+		odraw_test_snprintf_attempts_before_fail = -1;
+
+		return( -1 );
+	}
+	else if( odraw_test_snprintf_attempts_before_fail > 0 )
+	{
+		odraw_test_snprintf_attempts_before_fail--;
+	}
+	va_start(
+	 argument_list,
+	 format );
+
+	result = odraw_test_real_vsnprintf(
+	          string,
+	          size,
+	          format,
+	          argument_list );
+
+	va_end(
+	 argument_list );
+
+	return( result );
+}
+
+/* The OpenSSL EVP_MD_CTX type is not needed to forward the call
+ */
+static int (*odraw_test_real_EVP_DigestUpdate)( void *, const void *, size_t ) = NULL;
+int odraw_test_evp_digest_update_attempts_before_fail = -1;
+
+/* Custom EVP_DigestUpdate for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns 1 on success or 0 on error
+ */
+int EVP_DigestUpdate(
+     void *context,
+     const void *data,
+     size_t data_size )
+{
+	if( odraw_test_real_EVP_DigestUpdate == NULL )
+	{
+		odraw_test_real_EVP_DigestUpdate = dlsym(
+		                                    RTLD_NEXT,
+		                                    "EVP_DigestUpdate" );
+
+		if( odraw_test_real_EVP_DigestUpdate == NULL )
+		{
+			return( 0 );
+		}
+	}
+	if( odraw_test_evp_digest_update_attempts_before_fail == 0 )
+	{
+		odraw_test_evp_digest_update_attempts_before_fail = -1;
+
+		return( 0 );
+	}
+	else if( odraw_test_evp_digest_update_attempts_before_fail > 0 )
+	{
+		odraw_test_evp_digest_update_attempts_before_fail--;
+	}
+	return( odraw_test_real_EVP_DigestUpdate(
+	         context,
+	         data,
+	         data_size ) );
 }
 
 #if defined( HAVE_SIGNAL_H )
